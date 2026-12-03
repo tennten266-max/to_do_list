@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import AuthForm from '@/components/AuthForm'
 import TaskDecomposer from '@/components/TaskDecomposer'
 
 export default function HomePage() {
-  const router = useRouter()
   const [helpOpen, setHelpOpen] = useState(false)
+  const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [userEmail, setUserEmail] = useState('')
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
@@ -22,8 +22,9 @@ export default function HomePage() {
       const {
         data: { session },
       } = await supabase.auth.getSession()
-      setIsLoggedIn(Boolean(session?.user))
-      setUserEmail(session?.user?.email ?? '')
+      const isRegisteredUser = Boolean(session?.user && !session.user.is_anonymous)
+      setIsLoggedIn(isRegisteredUser)
+      setUserEmail(isRegisteredUser ? session?.user?.email ?? '' : '')
     }
 
     void syncAuth()
@@ -31,8 +32,12 @@ export default function HomePage() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsLoggedIn(Boolean(session?.user))
-      setUserEmail(session?.user?.email ?? '')
+      const isRegisteredUser = Boolean(session?.user && !session.user.is_anonymous)
+      setIsLoggedIn(isRegisteredUser)
+      setUserEmail(isRegisteredUser ? session?.user?.email ?? '' : '')
+      if (isRegisteredUser) {
+        setAuthDialogOpen(false)
+      }
     })
 
     return () => {
@@ -41,15 +46,18 @@ export default function HomePage() {
   }, [])
 
   useEffect(() => {
-    if (!logoutDialogOpen) return
+    if (!logoutDialogOpen && !helpOpen && !authDialogOpen) return
 
     function handleDialogKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !isLoggingOut) setLogoutDialogOpen(false)
+      if (event.key !== 'Escape') return
+      if (logoutDialogOpen && !isLoggingOut) setLogoutDialogOpen(false)
+      else if (authDialogOpen) setAuthDialogOpen(false)
+      else if (helpOpen) setHelpOpen(false)
     }
 
     window.addEventListener('keydown', handleDialogKeyDown)
     return () => window.removeEventListener('keydown', handleDialogKeyDown)
-  }, [logoutDialogOpen, isLoggingOut])
+  }, [logoutDialogOpen, isLoggingOut, helpOpen, authDialogOpen])
 
   function handleAuthAction() {
     if (isLoggedIn) {
@@ -58,7 +66,7 @@ export default function HomePage() {
       return
     }
 
-    router.push('/auth')
+    setAuthDialogOpen(true)
   }
 
   async function confirmLogout() {
@@ -125,7 +133,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <TaskDecomposer />
+      <TaskDecomposer onOpenLogin={() => setAuthDialogOpen(true)} />
 
       {helpOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
@@ -164,6 +172,29 @@ export default function HomePage() {
             >
               閉じる
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {authDialogOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+          <button
+            type="button"
+            aria-label="ログイン画面を閉じる"
+            className="absolute inset-0 bg-stone-950/35 backdrop-blur-sm"
+            onClick={() => setAuthDialogOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-modal-title"
+            className="relative flex w-full justify-center"
+          >
+            <AuthForm
+              mode="modal"
+              onClose={() => setAuthDialogOpen(false)}
+              onAuthSuccess={() => setAuthDialogOpen(false)}
+            />
           </div>
         </div>
       ) : null}

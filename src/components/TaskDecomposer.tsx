@@ -1,6 +1,7 @@
 'use client'
 
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { DecomposedStep, Subtask } from '@/lib/decompose'
 import type { TaskAnalysis } from '@/lib/analyze'
@@ -69,17 +70,36 @@ function SituationModal({
   task,
   analysis,
   loading,
+  loadingStep,
+  error,
+  showLoginAction,
+  onOpenLogin,
   onSelect,
-  onClose,
+  onCancel,
 }: {
   task: string
   analysis: TaskAnalysis
   loading: boolean
+  loadingStep: string
+  error: string
+  showLoginAction: boolean
+  onOpenLogin?: () => void
   onSelect: (answer: string) => void
-  onClose: () => void
+  onCancel: () => void
 }) {
   const [otherInput, setOtherInput] = useState('')
   const [otherMode, setOtherMode] = useState(false)
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !loading) {
+        onCancel()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [loading, onCancel])
 
   if (!analysis.needsClarification || !analysis.question || !analysis.options) return null
 
@@ -87,15 +107,16 @@ function SituationModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
       <button
         type="button"
-        className="absolute inset-0 bg-orange-950/30 backdrop-blur-sm"
+        disabled={loading}
+        className="absolute inset-0 bg-orange-950/30 backdrop-blur-sm disabled:cursor-wait"
         aria-label="閉じる"
-        onClick={onClose}
+        onClick={onCancel}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="situation-title"
-        className="relative w-full max-w-md rounded-3xl border border-orange-100 bg-white p-5 shadow-2xl sm:p-6"
+        className="relative max-h-[90svh] w-full max-w-md overflow-y-auto rounded-3xl border border-orange-100 bg-white p-5 shadow-2xl sm:p-6"
       >
         <p className="text-xs font-semibold tracking-wide text-orange-500 uppercase">状況確認</p>
         <h2 id="situation-title" className="mt-1 text-xl font-semibold tracking-tight text-stone-800">
@@ -107,13 +128,39 @@ function SituationModal({
         {loading ? (
           <div className="mt-4 flex items-center gap-2 rounded-2xl bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-700" role="status" aria-live="polite">
             <span className="size-4 animate-spin rounded-full border-2 border-orange-200 border-t-orange-500" aria-hidden="true" />
-            回答を反映しています…
+            {loadingStep || '回答を反映しています…'}
+          </div>
+        ) : null}
+        {error ? (
+          <div role="alert" className="mt-4 space-y-2 rounded-2xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
+            <p>{error}</p>
+            {showLoginAction ? (
+              onOpenLogin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCancel()
+                    onOpenLogin()
+                  }}
+                  className="inline-flex rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600"
+                >
+                  ログイン画面を開く
+                </button>
+              ) : (
+                <Link
+                  href="/auth"
+                  className="inline-flex rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600"
+                >
+                  ログイン画面へ進む
+                </Link>
+              )
+            ) : null}
           </div>
         ) : null}
         <div className="mt-5 grid grid-cols-1 gap-2">
-          {analysis.options.map((option) => (
+          {analysis.options.map((option, index) => (
             <button
-              key={option}
+              key={`${option}-${index}`}
               type="button"
               disabled={loading}
               onClick={() => {
@@ -123,7 +170,7 @@ function SituationModal({
                 }
                 onSelect(option)
               }}
-              className="rounded-2xl border border-orange-100 bg-orange-50 px-4 py-3 text-left transition hover:border-orange-400 hover:bg-amber-50"
+              className="rounded-2xl border border-orange-100 bg-orange-50 px-4 py-3 text-left transition hover:border-orange-400 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="block font-semibold text-stone-800">{option}</span>
             </button>
@@ -139,6 +186,7 @@ function SituationModal({
               value={otherInput}
               onChange={(event) => setOtherInput(event.target.value)}
               rows={3}
+              maxLength={500}
               autoFocus
               disabled={loading}
               className="w-full resize-none rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-3 text-sm text-stone-800 outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
@@ -154,20 +202,66 @@ function SituationModal({
             </button>
           </div>
         ) : null}
+        <button
+          type="button"
+          onClick={onCancel}
+          className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50"
+        >
+          分解をキャンセル
+        </button>
       </div>
     </div>
   )
 }
 
 async function readApiResponse<T>(response: Response): Promise<T> {
-  const data = (await response.json()) as T | { error?: unknown }
+  const rawText = await response.text()
+  let data: unknown = null
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText)
+    } catch {
+      data = null
+    }
+  }
+
   if (!response.ok) {
     const message = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
       ? data.error
-      : '通信に失敗しました'
+      : '通信に失敗しました。時間をおいて再度お試しください。'
     throw new Error(message)
   }
+
+  if (data === null) {
+    throw new Error('サーバーからの応答を読み取れませんでした。時間をおいて再度お試しください。')
+  }
+
   return data as T
+}
+
+function isValidStoredSubtask(value: unknown): value is Subtask {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  return (
+    typeof item.id === 'string'
+    && typeof item.action === 'string'
+    && typeof item.minutes === 'number'
+    && Number.isFinite(item.minutes)
+    && typeof item.done === 'boolean'
+  )
+}
+
+function isValidStoredTask(value: unknown): value is ParentTask {
+  if (!value || typeof value !== 'object') return false
+  const task = value as Record<string, unknown>
+  return (
+    typeof task.id === 'string'
+    && typeof task.title === 'string'
+    && (task.situation === undefined || typeof task.situation === 'string')
+    && (task.summary === undefined || typeof task.summary === 'string')
+    && Array.isArray(task.subtasks)
+    && task.subtasks.every(isValidStoredSubtask)
+  )
 }
 
 function ParentTaskCard({
@@ -187,7 +281,7 @@ function ParentTaskCard({
 }) {
   const doneCount = task.subtasks.filter((item) => item.done).length
   const total = task.subtasks.length
-  const allDone = doneCount === total
+  const allDone = total > 0 && doneCount === total
   const progress = total === 0 ? 0 : Math.round((doneCount / total) * 100)
 
   return (
@@ -296,22 +390,28 @@ function TaskCardSkeleton() {
   )
 }
 
-export default function TaskDecomposer() {
+export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => void }) {
   const [draft, setDraft] = useState('')
   const [taskSearch, setTaskSearch] = useState('')
   const [pendingTitle, setPendingTitle] = useState('')
   const [pendingHistory, setPendingHistory] = useState<ClarificationExchange[]>([])
   const [analysis, setAnalysis] = useState<TaskAnalysis | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [deleteTargetTask, setDeleteTargetTask] = useState<ParentTask | null>(null)
   const [tasks, setTasks] = useState<ParentTask[]>([])
   const [savingTaskIds, setSavingTaskIds] = useState<string[]>([])
   const [redecomposingSubtaskId, setRedecomposingSubtaskId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [loadingStep, setLoadingStep] = useState('')
   const [error, setError] = useState('')
   const [userId, setUserId] = useState<string | null>(null)
   const [authReady, setAuthReady] = useState(false)
+  const activeSyncedUserIdRef = useRef<string | null>(null)
+  const syncInFlightRef = useRef(false)
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const isAuthenticated = Boolean(userId)
+  const showLoginAction = Boolean(!isAuthenticated && error && /ログイン|認証|ゲスト利用|上限/.test(error))
   const normalizedTaskSearch = taskSearch.trim().toLocaleLowerCase()
   const filteredTasks = normalizedTaskSearch
     ? tasks.filter((task) => {
@@ -336,8 +436,9 @@ export default function TaskDecomposer() {
       const savedTasks = window.localStorage.getItem(GUEST_TASKS_KEY)
       if (!savedTasks) return []
 
-      const parsedTasks = JSON.parse(savedTasks) as ParentTask[]
-      return Array.isArray(parsedTasks) ? parsedTasks : []
+      const parsedTasks: unknown = JSON.parse(savedTasks)
+      if (!Array.isArray(parsedTasks)) return []
+      return parsedTasks.filter(isValidStoredTask)
     } catch {
       window.localStorage.removeItem(GUEST_TASKS_KEY)
       return []
@@ -383,8 +484,8 @@ export default function TaskDecomposer() {
           summary: parsed.summary,
           subtasks: parsed.subtasks.map((subtask) => ({
             ...subtask,
-            id: subtask.id || row.id,
-            done: Boolean(row.is_completed) ? Boolean(subtask.done) : subtask.done,
+            id: subtask.id || crypto.randomUUID(),
+            done: Boolean(subtask.done),
           })),
         }
       })
@@ -393,47 +494,63 @@ export default function TaskDecomposer() {
     }
 
     async function syncGuestTasksToSupabase(currentUserId: string) {
-      const localTasks = readLocalTasks()
-      if (localTasks.length === 0) {
+      if (syncInFlightRef.current && activeSyncedUserIdRef.current === currentUserId) {
+        return
+      }
+      syncInFlightRef.current = true
+      activeSyncedUserIdRef.current = currentUserId
+
+      try {
+        const localTasks = readLocalTasks()
+        if (localTasks.length === 0) {
+          await loadSupabaseTasks(currentUserId)
+          return
+        }
+
+        const rows = localTasks.map((task) => ({
+          id: task.id,
+          title: serializeTaskForDb(task),
+          user_id: currentUserId,
+          is_completed: task.subtasks.length > 0 && task.subtasks.every((item) => item.done),
+        }))
+
+        const { data, error } = await supabase.from('todos').upsert(rows).select('id')
+
+        if (error || !data || data.length !== rows.length) {
+          setError('ゲストデータの同期に失敗しました')
+          await loadSupabaseTasks(currentUserId)
+          return
+        }
+
+        persistLocalTasks([])
         await loadSupabaseTasks(currentUserId)
+      } finally {
+        syncInFlightRef.current = false
+      }
+    }
+
+    const applySession = (session: { user?: { id: string; is_anonymous?: boolean } } | null) => {
+      const registeredUser = session?.user && !session.user.is_anonymous ? session.user : null
+      if (registeredUser) {
+        setUserId(registeredUser.id)
+        setAuthReady(true)
+        if (activeSyncedUserIdRef.current !== registeredUser.id) {
+          void syncGuestTasksToSupabase(registeredUser.id)
+        }
         return
       }
 
-      setTasks(localTasks)
-
-      const rows = localTasks.map((task) => ({
-        id: task.id,
-        title: serializeTaskForDb(task),
-        user_id: currentUserId,
-        is_completed: task.subtasks.length > 0 && task.subtasks.every((item) => item.done),
-      }))
-
-      const { data, error } = await supabase.from('todos').upsert(rows).select('id')
-
-      if (error || !data || data.length !== rows.length) {
-        setError('ゲストデータの同期に失敗しました')
-        return
-      }
-
-      persistLocalTasks([])
-      await loadSupabaseTasks(currentUserId)
+      activeSyncedUserIdRef.current = null
+      setUserId(null)
+      setAuthReady(true)
+      setTasks(readLocalTasks())
     }
 
     const syncAuthState = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession()
-
-      if (session?.user) {
-        setUserId(session.user.id)
-        setAuthReady(true)
-        await syncGuestTasksToSupabase(session.user.id)
-        return
-      }
-
-      setUserId(null)
-      setAuthReady(true)
-      setTasks(readLocalTasks())
+      applySession(session)
     }
 
     void syncAuthState()
@@ -441,16 +558,7 @@ export default function TaskDecomposer() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setUserId(session.user.id)
-        setAuthReady(true)
-        void syncGuestTasksToSupabase(session.user.id)
-        return
-      }
-
-      setUserId(null)
-      setAuthReady(true)
-      setTasks(readLocalTasks())
+      applySession(session)
     })
 
     return () => {
@@ -467,6 +575,49 @@ export default function TaskDecomposer() {
     }
 
   }, [tasks, authReady, isAuthenticated])
+
+  useEffect(() => {
+    if (!deleteTargetTask) return
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !savingTaskIds.includes(deleteTargetTask!.id)) {
+        setDeleteTargetTask(null)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [deleteTargetTask, savingTaskIds])
+
+  function isAbortError(caughtError: unknown): boolean {
+    return caughtError instanceof DOMException && caughtError.name === 'AbortError'
+  }
+
+  function cancelDecomposition() {
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setModalOpen(false)
+    setAnalysis(null)
+    setPendingTitle('')
+    setPendingHistory([])
+    setLoading(false)
+    setLoadingStep('')
+    setError('')
+  }
+
+  async function ensureAiSession() {
+    const supabase = createClient()
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+
+    if (session?.user) return
+
+    const { data, error: signInError } = await supabase.auth.signInAnonymously()
+    if (signInError || !data.session) {
+      throw new Error('AI機能を利用するにはログインが必要です。ログイン画面からログインしてください。')
+    }
+  }
 
   async function addTask(title: string, steps: DecomposedStep[], situation?: string, summary?: string) {
     const nextTask: ParentTask = {
@@ -495,26 +646,56 @@ export default function TaskDecomposer() {
       }
     }
 
-    const nextTasks = [nextTask, ...tasks]
-    setTasks(nextTasks)
-    if (!isAuthenticated || !userId) persistLocalTasks(nextTasks)
+    setTasks((current) => {
+      const nextTasks = [nextTask, ...current]
+      if (!isAuthenticated || !userId) persistLocalTasks(nextTasks)
+      return nextTasks
+    })
   }
 
-  async function decomposeTask(title: string, answer?: string, summary?: string) {
+  async function handleManualAdd() {
+    const title = draft.trim()
+    if (!title) {
+      setError('タスクを入力してください')
+      return
+    }
+    if (loading) return
+
+    setError('')
+    setLoading(true)
+    setLoadingStep('タスクを追加中…')
+    try {
+      await addTask(title, [{ action: title, minutes: 15 }])
+      setDraft('')
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'タスクの追加に失敗しました')
+    } finally {
+      setLoading(false)
+      setLoadingStep('')
+    }
+  }
+
+  async function decomposeTask(title: string, answer?: string, summary?: string, signal?: AbortSignal) {
+    setLoadingStep('具体的な行動に分解中…')
+    await ensureAiSession()
     const response = await fetch('/api/decompose-task', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ task: title, ...(answer ? { answer } : {}) }),
+      signal,
     })
     const steps = await readApiResponse<DecomposedStep[]>(response)
-    addTask(title, steps, answer, summary)
+    await addTask(title, steps, answer, summary)
   }
 
-  async function summarizeTask(title: string, historyContext: string): Promise<string> {
+  async function summarizeTask(title: string, historyContext: string, signal?: AbortSignal): Promise<string> {
+    setLoadingStep('状況を要約中…')
+    await ensureAiSession()
     const response = await fetch('/api/summarize-task', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ task: title, history: historyContext }),
+      signal,
     })
     const result = await readApiResponse<{ summary: string }>(response)
     const summary = result.summary.trim()
@@ -533,6 +714,7 @@ export default function TaskDecomposer() {
     setSavingTaskIds((current) => [...current, taskId])
     setError('')
     try {
+      await ensureAiSession()
       const response = await fetch('/api/redecompose-subtask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -563,7 +745,6 @@ export default function TaskDecomposer() {
           ...parentTask.subtasks.slice(targetIndex + 1),
         ],
       }
-      const nextTasks = tasks.map((task) => (task.id === taskId ? updatedTask : task))
 
       if (isAuthenticated && userId) {
         const supabase = createClient()
@@ -580,10 +761,13 @@ export default function TaskDecomposer() {
         if (error || !data) {
           throw new Error('クラウドへの保存に失敗しました。変更は反映されていません。')
         }
-      } else {
-        persistLocalTasks(nextTasks)
       }
-      setTasks(nextTasks)
+
+      setTasks((current) => {
+        const nextTasks = current.map((task) => (task.id === taskId ? updatedTask : task))
+        if (!isAuthenticated || !userId) persistLocalTasks(nextTasks)
+        return nextTasks
+      })
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : '子タスクの再分解に失敗しました')
     } finally {
@@ -601,14 +785,19 @@ export default function TaskDecomposer() {
     }
     if (loading) return
 
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
     setError('')
     setLoading(true)
-    setDraft('')
+    setLoadingStep('タスクを分析中…')
     try {
+      await ensureAiSession()
       const response = await fetch('/api/analyze-task', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task: title }),
+        signal: controller.signal,
       })
       const result = await readApiResponse<TaskAnalysis>(response)
       if (result.needsClarification) {
@@ -616,19 +805,27 @@ export default function TaskDecomposer() {
         setPendingHistory([])
         setAnalysis(result)
         setModalOpen(true)
-        setLoading(false)
         return
       }
-      await decomposeTask(title)
+      await decomposeTask(title, undefined, undefined, controller.signal)
+      setDraft('')
     } catch (caughtError) {
+      if (isAbortError(caughtError)) return
       setError(caughtError instanceof Error ? caughtError.message : 'タスクの追加に失敗しました')
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
       setLoading(false)
+      setLoadingStep('')
     }
   }
 
   async function handleSelectSituation(answer: string) {
     if (loading) return
+
+    const controller = new AbortController()
+    abortControllerRef.current = controller
 
     const title = pendingTitle
     const question = analysis?.question ?? ''
@@ -637,12 +834,15 @@ export default function TaskDecomposer() {
       .map((exchange, index) => `質問${index + 1}: ${exchange.question}\n回答${index + 1}: ${exchange.answer}`)
       .join('\n')
     setLoading(true)
+    setLoadingStep('回答を分析中…')
     setError('')
     try {
+      await ensureAiSession()
       const response = await fetch('/api/analyze-task', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task: title, answer: historyContext }),
+        signal: controller.signal,
       })
       const result = await readApiResponse<TaskAnalysis>(response)
 
@@ -654,8 +854,8 @@ export default function TaskDecomposer() {
           return
         }
 
-        const summary = await summarizeTask(title, historyContext)
-        await decomposeTask(title, historyContext, summary)
+        const summary = await summarizeTask(title, historyContext, controller.signal)
+        await decomposeTask(title, historyContext, summary, controller.signal)
         setModalOpen(false)
         setAnalysis(null)
         setDraft('')
@@ -664,17 +864,22 @@ export default function TaskDecomposer() {
         return
       }
 
-      const summary = await summarizeTask(title, historyContext)
-      await decomposeTask(title, historyContext, summary)
+      const summary = await summarizeTask(title, historyContext, controller.signal)
+      await decomposeTask(title, historyContext, summary, controller.signal)
       setModalOpen(false)
       setAnalysis(null)
       setDraft('')
       setPendingTitle('')
       setPendingHistory([])
     } catch (caughtError) {
+      if (isAbortError(caughtError)) return
       setError(caughtError instanceof Error ? caughtError.message : 'タスクの追加に失敗しました')
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
       setLoading(false)
+      setLoadingStep('')
     }
   }
 
@@ -690,7 +895,6 @@ export default function TaskDecomposer() {
         item.id === subtaskId ? { ...item, done: !item.done } : item,
       ),
     }
-    const nextTasks = tasks.map((task) => task.id === taskId ? updatedTask : task)
 
     setError('')
     if (isAuthenticated && userId) {
@@ -708,7 +912,7 @@ export default function TaskDecomposer() {
           .maybeSingle()
 
         if (error || !data) throw new Error()
-        setTasks(nextTasks)
+        setTasks((current) => current.map((task) => (task.id === taskId ? updatedTask : task)))
       } catch {
         setError('完了状態をクラウドに保存できませんでした。変更は反映されていません。')
       } finally {
@@ -717,17 +921,31 @@ export default function TaskDecomposer() {
       return
     }
 
-    persistLocalTasks(nextTasks)
-    setTasks(nextTasks)
+    setTasks((current) => {
+      const nextTasks = current.map((task) => (task.id === taskId ? updatedTask : task))
+      persistLocalTasks(nextTasks)
+      return nextTasks
+    })
   }
 
-  async function deleteTask(taskId: string) {
+  function requestDeleteTask(taskId: string) {
+    const target = tasks.find((task) => task.id === taskId)
+    if (!target || savingTaskIds.includes(taskId)) return
+    setDeleteTargetTask(target)
+  }
+
+  async function confirmDeleteTask() {
+    if (!deleteTargetTask) return
+    const taskId = deleteTargetTask.id
     if (savingTaskIds.includes(taskId)) return
 
     if (!isAuthenticated || !userId) {
-      const nextTasks = tasks.filter((task) => task.id !== taskId)
-      persistLocalTasks(nextTasks)
-      setTasks(nextTasks)
+      setTasks((current) => {
+        const nextTasks = current.filter((task) => task.id !== taskId)
+        persistLocalTasks(nextTasks)
+        return nextTasks
+      })
+      setDeleteTargetTask(null)
       return
     }
 
@@ -744,8 +962,10 @@ export default function TaskDecomposer() {
 
       if (error || !data) throw new Error()
       setTasks((current) => current.filter((task) => task.id !== taskId))
+      setDeleteTargetTask(null)
     } catch {
       setError('タスクをクラウドから削除できませんでした。変更は反映されていません。')
+      setDeleteTargetTask(null)
     } finally {
       setSavingTaskIds((current) => current.filter((id) => id !== taskId))
     }
@@ -753,10 +973,6 @@ export default function TaskDecomposer() {
 
   return (
     <div className="flex flex-col gap-4 pb-16">
-      <div className="rounded-2xl border border-orange-100 bg-orange-50 px-3 py-2 text-sm font-medium text-orange-700">
-        {isAuthenticated ? 'ログイン済み（Supabase に保存中）' : 'ゲスト利用中（端末にのみ保存）'}
-      </div>
-
       <form
         onSubmit={handleSubmit}
         className="sticky top-0 z-10 rounded-3xl border border-orange-100 bg-white/90 p-4 shadow-sm backdrop-blur-md sm:p-5"
@@ -769,6 +985,7 @@ export default function TaskDecomposer() {
             id="task"
             type="text"
             value={draft}
+            maxLength={200}
             placeholder="例: 就活する"
             className="min-h-12 w-full rounded-2xl border border-orange-200 bg-orange-50/70 px-4 text-base text-stone-800 outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
             onChange={(event) => {
@@ -776,25 +993,53 @@ export default function TaskDecomposer() {
               if (error) setError('')
             }}
           />
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-orange-500 px-5 font-semibold text-white shadow-sm hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading ? (
-              <>
-                <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                追加中
-              </>
-            ) : (
-              '追加'
-            )}
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-orange-500 px-4 font-semibold text-white shadow-sm hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-5"
+            >
+              {loading ? (
+                <>
+                  <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  {loadingStep || '処理中…'}
+                </>
+              ) : (
+                'AIで分解'
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={loading || !draft.trim()}
+              onClick={() => void handleManualAdd()}
+              className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-2xl border border-stone-200 bg-white px-3.5 text-sm font-semibold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              そのまま追加
+            </button>
+          </div>
         </div>
-        {error ? (
-          <p className="mt-2 text-sm font-medium text-red-600" role="alert">
-            {error}
-          </p>
+        {error && !modalOpen ? (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert">
+            <span>{error}</span>
+            {showLoginAction ? (
+              onOpenLogin ? (
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  className="shrink-0 rounded-xl bg-orange-500 px-3 py-1 text-xs font-semibold text-white transition hover:bg-orange-600"
+                >
+                  ログイン画面を開く
+                </button>
+              ) : (
+                <Link
+                  href="/auth"
+                  className="shrink-0 rounded-xl bg-orange-500 px-3 py-1 text-xs font-semibold text-white transition hover:bg-orange-600"
+                >
+                  ログイン画面へ進む
+                </Link>
+              )
+            ) : null}
+          </div>
         ) : null}
       </form>
 
@@ -814,11 +1059,20 @@ export default function TaskDecomposer() {
         </div>
       ) : null}
 
-      {loading ? <TaskCardSkeleton /> : null}
+      {loading && !modalOpen ? (
+        <div className="space-y-2">
+          {loadingStep ? (
+            <p className="px-2 text-xs font-semibold text-orange-600" role="status" aria-live="polite">
+              {loadingStep}
+            </p>
+          ) : null}
+          <TaskCardSkeleton />
+        </div>
+      ) : null}
 
       {tasks.length === 0 && !loading ? (
         <p className="rounded-3xl border border-dashed border-orange-200 bg-white/70 px-5 py-10 text-center text-sm text-stone-500">
-          「就活する」のまま追加すると、今の状況を4択＋その他で聞けます。
+          「就活する」のように入力して「AIで分解」を押すと、状況を聞いて具体的な行動に分けます。AIを使わず「そのまま追加」もできます。
         </p>
       ) : null}
 
@@ -833,7 +1087,7 @@ export default function TaskDecomposer() {
           key={task.id}
           task={task}
           onToggle={toggleSubtask}
-          onDelete={deleteTask}
+          onDelete={requestDeleteTask}
           onRedecompose={redecomposeSubtask}
           redecomposingSubtaskId={redecomposingSubtaskId}
           isSaving={savingTaskIds.includes(task.id)}
@@ -846,14 +1100,58 @@ export default function TaskDecomposer() {
           task={pendingTitle}
           analysis={analysis}
           loading={loading}
+          loadingStep={loadingStep}
+          error={error}
+          showLoginAction={showLoginAction}
+          onOpenLogin={onOpenLogin}
           onSelect={handleSelectSituation}
-          onClose={() => {
-            setModalOpen(false)
-            setAnalysis(null)
-            setPendingTitle('')
-            setPendingHistory([])
-          }}
+          onCancel={cancelDecomposition}
         />
+      ) : null}
+
+      {deleteTargetTask ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="削除確認を閉じる"
+            disabled={savingTaskIds.includes(deleteTargetTask.id)}
+            className="absolute inset-0 bg-stone-950/40 backdrop-blur-sm"
+            onClick={() => setDeleteTargetTask(null)}
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-task-title"
+            aria-describedby="delete-task-description"
+            className="relative w-full max-w-sm rounded-3xl border border-orange-100 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <h2 id="delete-task-title" className="text-xl font-semibold tracking-tight text-stone-800">
+              タスクを削除しますか？
+            </h2>
+            <p id="delete-task-description" className="mt-2 text-sm leading-6 text-stone-600">
+              「{deleteTargetTask.summary ?? deleteTargetTask.title}」を削除します。この操作は取り消せません。
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                autoFocus
+                disabled={savingTaskIds.includes(deleteTargetTask.id)}
+                onClick={() => setDeleteTargetTask(null)}
+                className="min-h-11 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                disabled={savingTaskIds.includes(deleteTargetTask.id)}
+                onClick={() => void confirmDeleteTask()}
+                className="min-h-11 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {savingTaskIds.includes(deleteTargetTask.id) ? '削除中...' : '削除する'}
+              </button>
+            </div>
+          </section>
+        </div>
       ) : null}
     </div>
   )

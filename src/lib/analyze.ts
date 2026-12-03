@@ -4,8 +4,11 @@ export type TaskAnalysis = {
   options?: string[]
 }
 
+const MAX_QUESTION_LENGTH = 200
+const MAX_OPTION_LENGTH = 100
+
 export function normalizeTaskAnalysis(raw: unknown): TaskAnalysis {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('分析結果の形式が不正です')
   }
 
@@ -18,9 +21,14 @@ export function normalizeTaskAnalysis(raw: unknown): TaskAnalysis {
     return { needsClarification: false }
   }
 
-  const question = typeof analysis.question === 'string' ? analysis.question.trim() : ''
+  const question = typeof analysis.question === 'string'
+    ? analysis.question.trim().slice(0, MAX_QUESTION_LENGTH)
+    : ''
   const options = Array.isArray(analysis.options)
-    ? analysis.options.filter((option): option is string => typeof option === 'string').map((option) => option.trim()).filter(Boolean)
+    ? analysis.options
+      .filter((option): option is string => typeof option === 'string')
+      .map((option) => option.trim().slice(0, MAX_OPTION_LENGTH))
+      .filter(Boolean)
     : []
 
   const optionsWithoutOther = options.filter((option) => option !== 'その他')

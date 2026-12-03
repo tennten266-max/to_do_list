@@ -26,7 +26,15 @@ export default function ContactForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contact: contact.trim(), message: message.trim(), website }),
       })
-      const data: unknown = await response.json()
+      const rawText = await response.text()
+      let data: unknown = null
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText)
+        } catch {
+          data = null
+        }
+      }
       const errorMessage =
         data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
           ? data.error
