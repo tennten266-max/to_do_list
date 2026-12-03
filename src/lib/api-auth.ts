@@ -19,6 +19,26 @@ function extractBearerToken(request: Request): string | null {
   return match ? match[1] : null
 }
 
+function unauthorizedResponse(): ApiAuthResult {
+  return {
+    ok: false,
+    response: NextResponse.json(
+      { error: '認証が必要です。ログインしてから再度お試しください。' },
+      { status: 401 },
+    ),
+  }
+}
+
+function userFromClaims(claims: Record<string, unknown> | undefined): AuthenticatedApiUser | null {
+  const sub = claims?.sub
+  if (typeof sub !== 'string' || !sub.trim()) return null
+
+  return {
+    id: sub,
+    isAnonymous: Boolean(claims?.is_anonymous),
+  }
+}
+
 export async function requireAuthenticatedUser(request: Request): Promise<ApiAuthResult> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -40,24 +60,11 @@ export async function requireAuthenticatedUser(request: Request): Promise<ApiAut
       const supabase = createClient(supabaseUrl, supabaseAnonKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       })
-      const { data, error } = await supabase.auth.getUser(bearerToken)
-      if (error || !data.user) {
-        return {
-          ok: false,
-          response: NextResponse.json(
-            { error: '認証が必要です。ログインしてから再度お試しください。' },
-            { status: 401 },
-          ),
-        }
-      }
+      const { data, error } = await supabase.auth.getClaims(bearerToken)
+      const user = error ? null : userFromClaims(data?.claims as Record<string, unknown> | undefined)
+      if (!user) return unauthorizedResponse()
 
-      return {
-        ok: true,
-        user: {
-          id: data.user.id,
-          isAnonymous: Boolean(data.user.is_anonymous),
-        },
-      }
+      return { ok: true, user }
     }
 
     const cookieStore = await cookies()
@@ -78,24 +85,11 @@ export async function requireAuthenticatedUser(request: Request): Promise<ApiAut
       },
     })
 
-    const { data, error } = await supabase.auth.getUser()
-    if (error || !data.user) {
-      return {
-        ok: false,
-        response: NextResponse.json(
-          { error: '認証が必要です。ログインしてから再度お試しください。' },
-          { status: 401 },
-        ),
-      }
-    }
+    const { data, error } = await supabase.auth.getClaims()
+    const user = error ? null : userFromClaims(data?.claims as Record<string, unknown> | undefined)
+    if (!user) return unauthorizedResponse()
 
-    return {
-      ok: true,
-      user: {
-        id: data.user.id,
-        isAnonymous: Boolean(data.user.is_anonymous),
-      },
-    }
+    return { ok: true, user }
   } catch (error) {
     console.error('API authentication check failed', {
       errorType: error instanceof Error ? error.name : 'unknown',

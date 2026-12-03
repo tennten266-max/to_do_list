@@ -124,14 +124,38 @@ function runDevelopmentChecks(checks: RateLimitCheck[], reason: string): NextRes
   return null
 }
 
-async function runSharedRateLimitChecks(
-  checks: RateLimitCheck[],
+async function consumeSingleSharedCheck(
+  supabase: SupabaseClient,
+  check: RateLimitCheck,
+) {
+  let result = await supabase.rpc('consume_rate_limit', {
+    p_bucket_key: check.bucketKey,
+    p_max_requests: check.maxRequests,
+    p_window_seconds: check.windowSeconds,
+    p_cost: check.cost,
+  })
+
+  // Backward compatibility if only the legacy 3-arg RPC exists before new migration is applied
+  if (result.error?.code === 'PGRST202' && check.cost === 1) {
+    result = await supabase.rpc('consume_ai_rate_limit', {
+      p_bucket_key: check.bucketKey,
+      p_max_requests: check.maxRequests,
+      p_window_seconds: check.windowSeconds,
+    })
+  }
+
+  return result
+}
+
+async function runSharedRateLimitStages(
+  stages: RateLimitCheck[][],
   serviceUnavailableMessage: string,
 ): Promise<NextResponse | null> {
+  const flatChecks = stages.flat()
   const supabase = getServiceClient()
   if (!supabase) {
     if (process.env.NODE_ENV === 'development') {
-      return runDevelopmentChecks(checks, 'Supabase server credentials are not configured')
+      return runDevelopmentChecks(flatChecks, 'Supabase server credentials are not configured')
     }
 
     console.error('Rate limit is unavailable: Supabase server credentials are missing')
@@ -139,36 +163,29 @@ async function runSharedRateLimitChecks(
   }
 
   try {
-    for (const check of checks) {
-      let result = await supabase.rpc('consume_rate_limit', {
-        p_bucket_key: check.bucketKey,
-        p_max_requests: check.maxRequests,
-        p_window_seconds: check.windowSeconds,
-        p_cost: check.cost,
-      })
+    for (const stage of stages) {
+      const results = await Promise.all(
+        stage.map((check) => consumeSingleSharedCheck(supabase, check)),
+      )
 
-      // Backward compatibility if only the legacy 3-arg RPC exists before new migration is applied
-      if (result.error?.code === 'PGRST202' && check.cost === 1) {
-        result = await supabase.rpc('consume_ai_rate_limit', {
-          p_bucket_key: check.bucketKey,
-          p_max_requests: check.maxRequests,
-          p_window_seconds: check.windowSeconds,
-        })
-      }
+      for (let i = 0; i < results.length; i += 1) {
+        const result = results[i]
+        const check = stage[i]
 
-      if (result.error || typeof result.data !== 'boolean') {
-        console.error('Rate limit RPC failed', { code: result.error?.code ?? 'unexpected_response' })
-        if (process.env.NODE_ENV === 'development') {
-          return runDevelopmentChecks(checks, 'Supabase rate limit RPC is unavailable')
+        if (result.error || typeof result.data !== 'boolean') {
+          console.error('Rate limit RPC failed', { code: result.error?.code ?? 'unexpected_response' })
+          if (process.env.NODE_ENV === 'development') {
+            return runDevelopmentChecks(flatChecks, 'Supabase rate limit RPC is unavailable')
+          }
+          return NextResponse.json({ error: serviceUnavailableMessage }, { status: 503 })
         }
-        return NextResponse.json({ error: serviceUnavailableMessage }, { status: 503 })
-      }
 
-      if (!result.data) {
-        return NextResponse.json(
-          { error: check.errorMessage },
-          { status: 429, headers: { 'Retry-After': String(check.windowSeconds) } },
-        )
+        if (!result.data) {
+          return NextResponse.json(
+            { error: check.errorMessage },
+            { status: 429, headers: { 'Retry-After': String(check.windowSeconds) } },
+          )
+        }
       }
     }
 
@@ -178,7 +195,7 @@ async function runSharedRateLimitChecks(
       errorType: error instanceof Error ? error.name : 'unknown',
     })
     if (process.env.NODE_ENV === 'development') {
-      return runDevelopmentChecks(checks, 'Supabase rate limit request failed')
+      return runDevelopmentChecks(flatChecks, 'Supabase rate limit request failed')
     }
     return NextResponse.json({ error: serviceUnavailableMessage }, { status: 503 })
   }
@@ -207,41 +224,46 @@ export async function enforceAIRateLimit(
     ? `ai:ip:short:${hashKey(trustedIp)}`
     : 'ai:ip:short:unverified'
 
-  const checks: RateLimitCheck[] = [
-    {
-      bucketKey: `ai:user:short:${userHash}`,
-      maxRequests: shortConfig.maxRequests,
-      windowSeconds: shortConfig.windowSeconds,
-      cost,
-      errorMessage: userLimitMessage,
-    },
-    {
-      bucketKey: `ai:user:daily:${userHash}`,
-      maxRequests: dailyConfig.maxRequests,
-      windowSeconds: dailyConfig.windowSeconds,
-      cost,
-      errorMessage: user.isAnonymous
-        ? '本日のゲスト利用AI上限に達しました。ログインするか、明日またお試しください。'
-        : '本日のAI利用上限に達しました。明日またお試しください。',
-    },
-    {
-      bucketKey: ipBucketKey,
-      maxRequests: AI_RATE_LIMITS.auxiliaryIpShort.maxRequests,
-      windowSeconds: AI_RATE_LIMITS.auxiliaryIpShort.windowSeconds,
-      cost,
-      errorMessage: 'リクエストが多すぎます。しばらく待ってから再度お試しください。',
-    },
-    {
-      bucketKey: 'ai:global:daily',
-      maxRequests: AI_RATE_LIMITS.globalDaily.maxRequests,
-      windowSeconds: AI_RATE_LIMITS.globalDaily.windowSeconds,
-      cost,
-      errorMessage: '本日のAI利用上限に達しました。時間をおいて再度お試しください。',
-    },
+  // Stage 1: user/IP checks run in parallel (1 RTT instead of 3); Stage 2: global cap runs only if Stage 1 passes.
+  const stages: RateLimitCheck[][] = [
+    [
+      {
+        bucketKey: `ai:user:short:${userHash}`,
+        maxRequests: shortConfig.maxRequests,
+        windowSeconds: shortConfig.windowSeconds,
+        cost,
+        errorMessage: userLimitMessage,
+      },
+      {
+        bucketKey: `ai:user:daily:${userHash}`,
+        maxRequests: dailyConfig.maxRequests,
+        windowSeconds: dailyConfig.windowSeconds,
+        cost,
+        errorMessage: user.isAnonymous
+          ? '本日のゲスト利用AI上限に達しました。ログインするか、明日またお試しください。'
+          : '本日のAI利用上限に達しました。明日またお試しください。',
+      },
+      {
+        bucketKey: ipBucketKey,
+        maxRequests: AI_RATE_LIMITS.auxiliaryIpShort.maxRequests,
+        windowSeconds: AI_RATE_LIMITS.auxiliaryIpShort.windowSeconds,
+        cost,
+        errorMessage: 'リクエストが多すぎます。しばらく待ってから再度お試しください。',
+      },
+    ],
+    [
+      {
+        bucketKey: 'ai:global:daily',
+        maxRequests: AI_RATE_LIMITS.globalDaily.maxRequests,
+        windowSeconds: AI_RATE_LIMITS.globalDaily.windowSeconds,
+        cost,
+        errorMessage: '本日のAI利用上限に達しました。時間をおいて再度お試しください。',
+      },
+    ],
   ]
 
-  return runSharedRateLimitChecks(
-    checks,
+  return runSharedRateLimitStages(
+    stages,
     '現在AI機能を利用できません。時間をおいて再度お試しください。',
   )
 }
@@ -252,25 +274,29 @@ export async function enforceContactRateLimit(request: Request): Promise<NextRes
     ? `contact:ip:short:${hashKey(trustedIp)}`
     : 'contact:ip:short:unverified'
 
-  const checks: RateLimitCheck[] = [
-    {
-      bucketKey: ipBucketKey,
-      maxRequests: CONTACT_RATE_LIMITS.ipShort.maxRequests,
-      windowSeconds: CONTACT_RATE_LIMITS.ipShort.windowSeconds,
-      cost: 1,
-      errorMessage: '送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。',
-    },
-    {
-      bucketKey: 'contact:global:daily',
-      maxRequests: CONTACT_RATE_LIMITS.globalDaily.maxRequests,
-      windowSeconds: CONTACT_RATE_LIMITS.globalDaily.windowSeconds,
-      cost: 1,
-      errorMessage: 'ただいまお問い合わせを受け付けられません。時間をおいて再度お試しください。',
-    },
+  const stages: RateLimitCheck[][] = [
+    [
+      {
+        bucketKey: ipBucketKey,
+        maxRequests: CONTACT_RATE_LIMITS.ipShort.maxRequests,
+        windowSeconds: CONTACT_RATE_LIMITS.ipShort.windowSeconds,
+        cost: 1,
+        errorMessage: '送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。',
+      },
+    ],
+    [
+      {
+        bucketKey: 'contact:global:daily',
+        maxRequests: CONTACT_RATE_LIMITS.globalDaily.maxRequests,
+        windowSeconds: CONTACT_RATE_LIMITS.globalDaily.windowSeconds,
+        cost: 1,
+        errorMessage: 'ただいまお問い合わせを受け付けられません。時間をおいて再度お試しください。',
+      },
+    ],
   ]
 
-  return runSharedRateLimitChecks(
-    checks,
+  return runSharedRateLimitStages(
+    stages,
     'ただいまお問い合わせを受け付けられません。時間をおいて再度お試しください。',
   )
 }
