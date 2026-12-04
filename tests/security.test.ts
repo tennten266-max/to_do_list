@@ -148,7 +148,7 @@ test('IP取得: クライアント偽装可能なx-forwarded-forを無条件信�
   }
 })
 
-test('レート制限: 匿名ユーザー上限・重み付きコスト・IP偽装耐性が機能する', async () => {
+test('レート制限: ゲスト・ログインともに日次600回上限と重み付きコストが機能する', async () => {
   const originalEnv = process.env.NODE_ENV
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const originalSecret = process.env.SUPABASE_SECRET_KEY
@@ -159,39 +159,31 @@ test('レート制限: 匿名ユーザー上限・重み付きコスト・IP偽�
     delete process.env.SUPABASE_SECRET_KEY
     resetDevelopmentRateLimitBucketsForTest()
 
+    assert.equal(AI_RATE_LIMITS.registeredUserDaily.maxRequests, 600)
+    assert.equal(AI_RATE_LIMITS.anonymousUserDaily.maxRequests, 600)
+    assert.equal(AI_RATE_LIMITS.globalDaily.maxRequests, 600)
+
     const anonUser = { id: 'anon-user-1', isAnonymous: true }
-    assert.equal(AI_RATE_LIMITS.globalDaily.maxRequests, 500)
-    assert.equal(AI_RATE_LIMITS.anonymousUserDaily.maxRequests, 50)
-    // anonymousUserShort = 14. Calling with cost=3 succeeds floor(14/3)=4 times (12 units), 5th call (15 > 14) must return 429.
-    const allowedCalls = Math.floor(AI_RATE_LIMITS.anonymousUserShort.maxRequests / 3)
-    for (let i = 0; i < allowedCalls; i += 1) {
-      const req = new Request('http://localhost:3000/api/decompose-task', {
-        headers: { 'x-forwarded-for': `203.0.113.${i + 1}` },
-      })
+    // Calling with cost=3 succeeds 200 times (600 units/day), 201st call must return 429.
+    for (let i = 0; i < 200; i += 1) {
+      const req = new Request('http://localhost:3000/api/decompose-task')
       const res = await enforceAIRateLimit(req, anonUser, { cost: 3 })
       assert.equal(res, null)
     }
 
-    const blockedReq = new Request('http://localhost:3000/api/decompose-task', {
-      headers: { 'x-forwarded-for': '198.51.100.99' },
-    })
+    const blockedReq = new Request('http://localhost:3000/api/decompose-task')
     const blockedRes = await enforceAIRateLimit(blockedReq, anonUser, { cost: 3 })
     assert.ok(blockedRes)
     assert.equal(blockedRes.status, 429)
 
-    // Even if an attacker switches user IDs, auxiliary IP limit (30) still caps local-development bursts.
-    let hitIpLimit = false
-    for (let i = 0; i < AI_RATE_LIMITS.auxiliaryIpShort.maxRequests + 5; i += 1) {
-      const req = new Request('http://localhost:3000/api/analyze-task', {
-        headers: { 'x-forwarded-for': `198.51.100.${i + 1}` },
-      })
-      const res = await enforceAIRateLimit(req, { id: `user-${i}`, isAnonymous: false }, { cost: 1 })
-      if (res && res.status === 429) {
-        hitIpLimit = true
-        break
-      }
-    }
-    assert.equal(hitIpLimit, true)
+    // Global daily limit (600) also blocks another user once 600 total calls are reached.
+    const anotherUserRes = await enforceAIRateLimit(
+      new Request('http://localhost:3000/api/analyze-task'),
+      { id: 'registered-user-2', isAnonymous: false },
+      { cost: 1 },
+    )
+    assert.ok(anotherUserRes)
+    assert.equal(anotherUserRes.status, 429)
   } finally {
     ;(process.env as Record<string, string | undefined>).NODE_ENV = originalEnv
     process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl

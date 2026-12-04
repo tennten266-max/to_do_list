@@ -8,12 +8,9 @@ const SHORT_WINDOW_SECONDS = 10 * 60
 const DAILY_WINDOW_SECONDS = 24 * 60 * 60
 
 export const AI_RATE_LIMITS = {
-  registeredUserShort: { maxRequests: 20, windowSeconds: SHORT_WINDOW_SECONDS },
-  registeredUserDaily: { maxRequests: 80, windowSeconds: DAILY_WINDOW_SECONDS },
-  anonymousUserShort: { maxRequests: 14, windowSeconds: SHORT_WINDOW_SECONDS },
-  anonymousUserDaily: { maxRequests: 50, windowSeconds: DAILY_WINDOW_SECONDS },
-  auxiliaryIpShort: { maxRequests: 30, windowSeconds: SHORT_WINDOW_SECONDS },
-  globalDaily: { maxRequests: 500, windowSeconds: DAILY_WINDOW_SECONDS },
+  registeredUserDaily: { maxRequests: 600, windowSeconds: DAILY_WINDOW_SECONDS },
+  anonymousUserDaily: { maxRequests: 600, windowSeconds: DAILY_WINDOW_SECONDS },
+  globalDaily: { maxRequests: 600, windowSeconds: DAILY_WINDOW_SECONDS },
 } as const
 
 export const CONTACT_RATE_LIMITS = {
@@ -205,53 +202,24 @@ async function runSharedRateLimitStages(
 }
 
 export async function enforceAIRateLimit(
-  request: Request,
+  _request: Request,
   user: AuthenticatedApiUser,
   options?: { cost?: number; endpoint?: string },
 ): Promise<NextResponse | null> {
   const cost = Math.max(1, Math.min(5, Math.trunc(options?.cost ?? 1)))
   const userHash = hashKey(user.id)
-  const shortConfig = user.isAnonymous
-    ? AI_RATE_LIMITS.anonymousUserShort
-    : AI_RATE_LIMITS.registeredUserShort
   const dailyConfig = user.isAnonymous
     ? AI_RATE_LIMITS.anonymousUserDaily
     : AI_RATE_LIMITS.registeredUserDaily
 
-  const userLimitMessage = user.isAnonymous
-    ? 'ゲスト利用のAI回数上限に達しました。ログインすると上限が増えます。'
-    : 'リクエストが多すぎます。しばらく待ってから再度お試しください。'
-
-  const trustedIp = getTrustedClientIp(request)
-  const ipBucketKey = trustedIp
-    ? `ai:ip:short:${hashKey(trustedIp)}`
-    : 'ai:ip:short:unverified'
-
-  // Stage 1: user/IP checks run in parallel (1 RTT instead of 3); Stage 2: global cap runs only if Stage 1 passes.
   const stages: RateLimitCheck[][] = [
     [
-      {
-        bucketKey: `ai:user:short:${userHash}`,
-        maxRequests: shortConfig.maxRequests,
-        windowSeconds: shortConfig.windowSeconds,
-        cost,
-        errorMessage: userLimitMessage,
-      },
       {
         bucketKey: `ai:user:daily:${userHash}`,
         maxRequests: dailyConfig.maxRequests,
         windowSeconds: dailyConfig.windowSeconds,
         cost,
-        errorMessage: user.isAnonymous
-          ? '本日のゲスト利用AI上限に達しました。ログインするか、明日またお試しください。'
-          : '本日のAI利用上限に達しました。明日またお試しください。',
-      },
-      {
-        bucketKey: ipBucketKey,
-        maxRequests: AI_RATE_LIMITS.auxiliaryIpShort.maxRequests,
-        windowSeconds: AI_RATE_LIMITS.auxiliaryIpShort.windowSeconds,
-        cost,
-        errorMessage: 'リクエストが多すぎます。しばらく待ってから再度お試しください。',
+        errorMessage: '本日のAI利用上限（600回/日）に達しました。明日またお試しください。',
       },
     ],
     [
