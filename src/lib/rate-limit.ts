@@ -136,12 +136,15 @@ async function consumeSingleSharedCheck(
   })
 
   // Backward compatibility if only the legacy 3-arg RPC exists before new migration is applied
-  if (result.error?.code === 'PGRST202' && check.cost === 1) {
-    result = await supabase.rpc('consume_ai_rate_limit', {
-      p_bucket_key: check.bucketKey,
-      p_max_requests: check.maxRequests,
-      p_window_seconds: check.windowSeconds,
-    })
+  if (result.error?.code === 'PGRST202') {
+    for (let i = 0; i < check.cost; i += 1) {
+      result = await supabase.rpc('consume_ai_rate_limit', {
+        p_bucket_key: check.bucketKey,
+        p_max_requests: check.maxRequests,
+        p_window_seconds: check.windowSeconds,
+      })
+      if (result.error || result.data === false) break
+    }
   }
 
   return result
