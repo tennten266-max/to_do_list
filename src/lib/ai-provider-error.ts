@@ -44,7 +44,7 @@ export function createAIProviderErrorResponse(error: unknown, operation: string)
     )
   }
 
-  if (error instanceof SyntaxError) {
+  if (status === 400 || error instanceof SyntaxError) {
     return NextResponse.json(
       { error: 'AIの応答を読み取れませんでした。もう一度お試しください。' },
       { status: 502 },

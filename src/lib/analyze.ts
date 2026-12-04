@@ -31,11 +31,17 @@ export function normalizeTaskAnalysis(raw: unknown): TaskAnalysis {
       .filter(Boolean)
     : []
 
-  const optionsWithoutOther = options.filter((option) => option !== 'その他')
+  const uniqueOptionsWithoutOther = Array.from(
+    new Set(options.filter((option) => option !== 'その他')),
+  )
 
-  if (!question || optionsWithoutOther.length !== 4) {
+  if (!question || uniqueOptionsWithoutOther.length < 4) {
     throw new Error('質問と4つの選択肢が必要です')
   }
 
-  return { needsClarification: true, question, options: [...optionsWithoutOther, 'その他'] }
+  return {
+    needsClarification: true,
+    question,
+    options: [...uniqueOptionsWithoutOther.slice(0, 4), 'その他'],
+  }
 }

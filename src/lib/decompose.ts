@@ -53,11 +53,11 @@ function normalizeStepsWithRange(raw: unknown, stepsMin: number, stepsMax: numbe
       minutes: Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(step.minutes))),
     }))
 
-  if (steps.length < stepsMin || steps.length > stepsMax) {
+  if (steps.length < stepsMin) {
     throw new Error(`ステップ数は${stepsMin}〜${stepsMax}個である必要があります`)
   }
 
-  return steps
+  return steps.slice(0, stepsMax)
 }
 
 export function normalizeSteps(raw: unknown): DecomposedStep[] {

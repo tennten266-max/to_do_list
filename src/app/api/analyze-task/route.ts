@@ -3,7 +3,7 @@ import { normalizeTaskAnalysis } from '@/lib/analyze'
 import { parseModelJson } from '@/lib/decompose'
 import { createAIProviderErrorResponse } from '@/lib/ai-provider-error'
 import { requireAuthenticatedUser } from '@/lib/api-auth'
-import { createGroqClient, getGroqModel, GROQ_MAX_TOKENS } from '@/lib/groq'
+import { createGroqClient, getGroqModel, getGroqReasoningOptions, GROQ_MAX_TOKENS } from '@/lib/groq'
 import { enforceAIRateLimit } from '@/lib/rate-limit'
 import {
   AI_MAX_REQUEST_BYTES,
@@ -74,8 +74,10 @@ export async function POST(request: Request) {
       ? { task: taskResult.value, previousAnswers: answerResult.value }
       : { task: taskResult.value }
 
+    const model = getGroqModel()
     const completion = await client.chat.completions.create({
-      model: getGroqModel(),
+      model,
+      ...getGroqReasoningOptions(model),
       temperature: 0.2,
       max_tokens: GROQ_MAX_TOKENS.analyzeTask,
       messages: [

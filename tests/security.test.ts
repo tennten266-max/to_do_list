@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createAIProviderErrorResponse } from '@/lib/ai-provider-error'
 import { normalizeTaskAnalysis } from '@/lib/analyze'
 import { normalizeSteps, normalizeSubtaskSteps, parseModelJson } from '@/lib/decompose'
-import { createGroqClient, GROQ_MAX_TOKENS, GROQ_TIMEOUT_MS } from '@/lib/groq'
+import { createGroqClient, getGroqReasoningOptions, GROQ_MAX_TOKENS, GROQ_TIMEOUT_MS } from '@/lib/groq'
 import {
   AI_RATE_LIMITS,
   enforceAIRateLimit,
@@ -95,16 +95,24 @@ test('入力検証: 空文字・巨大文字列・不正型を拒否する', () 
   if (valid.ok) assert.equal(valid.value, '就活する')
 })
 
-test('AI出力検証: 異常なステップ数・不正JSON・選択肢数違反を拒否し、正常値を正規化する', () => {
+test('AI出力検証: 不足ステップ・選択肢不足を拒否し、超過分や正常値を安全に正規化する', () => {
   assert.throws(() => normalizeSteps({ steps: [{ action: 'a', minutes: 10 }, { action: 'b', minutes: 10 }] }))
-  assert.throws(() => normalizeSteps({
+  const trimmedSteps = normalizeSteps({
     steps: Array.from({ length: 6 }, (_, i) => ({ action: `step ${i}`, minutes: 10 })),
-  }))
+  })
+  assert.equal(trimmedSteps.length, 5)
   assert.throws(() => normalizeTaskAnalysis({
     needsClarification: true,
     question: 'どの段階ですか？',
     options: ['1', '2', '3'],
   }))
+
+  const analysis = normalizeTaskAnalysis({
+    needsClarification: true,
+    question: 'どの段階ですか？',
+    options: ['1', '2', '3', '4', '5', 'その他'],
+  })
+  assert.deepEqual(analysis.options, ['1', '2', '3', '4', 'その他'])
 
   const fenced = parseModelJson('```json\n{"steps":[{"action":"作業1","minutes":0},{"action":"作業2","minutes":99999}]}\n```')
   const normalized = normalizeSubtaskSteps(fenced)
@@ -211,10 +219,12 @@ test('エラー情報漏洩対策: 内部変数名や生エラー詳細をクラ
   }
 })
 
-test('Groqクライアント設定: 無料枠保護のタイムアウト・リトライ無効・出力トークン上限が設定されている', () => {
+test('Groqクライアント設定: 無料枠保護のタイムアウト・リトライ無効・推論最適化・出力トークン上限が設定されている', () => {
   assert.equal(GROQ_TIMEOUT_MS, 20_000)
-  assert.ok(GROQ_MAX_TOKENS.analyzeTask <= 500)
-  assert.ok(GROQ_MAX_TOKENS.summarizeTask <= 300)
+  assert.ok(GROQ_MAX_TOKENS.analyzeTask >= 1000 && GROQ_MAX_TOKENS.analyzeTask <= 2000)
+  assert.ok(GROQ_MAX_TOKENS.summarizeTask >= 512 && GROQ_MAX_TOKENS.summarizeTask <= 1024)
+  assert.deepEqual(getGroqReasoningOptions('openai/gpt-oss-120b'), { reasoning_effort: 'low' })
+  assert.deepEqual(getGroqReasoningOptions('llama-3.3-70b-versatile'), {})
 
   const originalKey = process.env.GROQ_API_KEY
   try {

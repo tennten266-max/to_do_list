@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAIProviderErrorResponse } from '@/lib/ai-provider-error'
 import { requireAuthenticatedUser } from '@/lib/api-auth'
 import { parseModelJson } from '@/lib/decompose'
-import { createGroqClient, getGroqModel, GROQ_MAX_TOKENS } from '@/lib/groq'
+import { createGroqClient, getGroqModel, getGroqReasoningOptions, GROQ_MAX_TOKENS } from '@/lib/groq'
 import { enforceAIRateLimit } from '@/lib/rate-limit'
 import {
   AI_MAX_REQUEST_BYTES,
@@ -27,19 +27,26 @@ const SYSTEM_PROMPT = `あなたはタスク整理の専門家です。元のタ
 {"summary":"自然な日本語の要約1文"}
 - 履歴から分かる範囲で、目的・対象・条件・頻度などを含める`
 
-function normalizeSummary(raw: unknown): string {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error('要約の形式が不正です')
+function cleanSummaryText(value: string): string {
+  return value.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 200)
+}
+
+function extractSummary(content: string, fallbackTask: string): string {
+  try {
+    const parsed = parseModelJson(content)
+    if (parsed && typeof parsed === 'object') {
+      const value = (parsed as Record<string, unknown>).summary
+      if (typeof value === 'string') {
+        const cleaned = cleanSummaryText(value)
+        if (cleaned) return cleaned
+      }
+    }
+  } catch {
+    const plain = cleanSummaryText(content.replace(/^["'`]+|["'`]+$/g, ''))
+    if (plain && !plain.startsWith('{')) return plain
   }
-  const value = (raw as Record<string, unknown>).summary
-  if (typeof value !== 'string') {
-    throw new Error('要約の形式が不正です')
-  }
-  const cleaned = value.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 200)
-  if (!cleaned) {
-    throw new Error('要約を取得できませんでした')
-  }
-  return cleaned
+
+  return cleanSummaryText(fallbackTask)
 }
 
 export async function POST(request: Request) {
@@ -81,8 +88,10 @@ export async function POST(request: Request) {
       return jsonError('現在AI機能を利用できません。時間をおいて再度お試しください。', 503)
     }
 
+    const model = getGroqModel()
     const completion = await client.chat.completions.create({
-      model: getGroqModel(),
+      model,
+      ...getGroqReasoningOptions(model),
       temperature: 0.2,
       max_tokens: GROQ_MAX_TOKENS.summarizeTask,
       messages: [
@@ -100,10 +109,10 @@ export async function POST(request: Request) {
 
     const content = completion.choices[0]?.message?.content
     if (!content) {
-      return jsonError('要約を取得できませんでした', 502)
+      return NextResponse.json({ summary: cleanSummaryText(taskResult.value) })
     }
 
-    const summary = normalizeSummary(parseModelJson(content))
+    const summary = extractSummary(content, taskResult.value)
     return NextResponse.json({ summary })
   } catch (error) {
     return createAIProviderErrorResponse(error, 'summarize-task')

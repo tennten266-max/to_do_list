@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAIProviderErrorResponse } from '@/lib/ai-provider-error'
 import { requireAuthenticatedUser } from '@/lib/api-auth'
 import { normalizeSteps, parseModelJson } from '@/lib/decompose'
-import { createGroqClient, getGroqModel, GROQ_MAX_TOKENS } from '@/lib/groq'
+import { createGroqClient, getGroqModel, getGroqReasoningOptions, GROQ_MAX_TOKENS } from '@/lib/groq'
 import { enforceAIRateLimit } from '@/lib/rate-limit'
 import {
   AI_MAX_REQUEST_BYTES,
@@ -140,12 +140,14 @@ export async function POST(request: Request) {
     }
 
     const model = getGroqModel()
+    const reasoningOptions = getGroqReasoningOptions(model)
     const userPayload = answerResult.value
       ? { task: taskResult.value, userSituation: answerResult.value }
       : { task: taskResult.value }
 
     const completion = await client.chat.completions.create({
       model,
+      ...reasoningOptions,
       temperature: 0.4,
       max_tokens: GROQ_MAX_TOKENS.decomposeInitial,
       messages: [
@@ -165,6 +167,7 @@ export async function POST(request: Request) {
     try {
       const reviewCompletion = await client.chat.completions.create({
         model,
+        ...reasoningOptions,
         temperature: 0.1,
         max_tokens: GROQ_MAX_TOKENS.decomposeReview,
         messages: [
@@ -193,6 +196,7 @@ export async function POST(request: Request) {
       try {
         const regenerateCompletion = await client.chat.completions.create({
           model,
+          ...reasoningOptions,
           temperature: 0.4,
           max_tokens: GROQ_MAX_TOKENS.decomposeRegenerate,
           messages: [
@@ -216,10 +220,16 @@ export async function POST(request: Request) {
 
         return NextResponse.json(normalizeSteps(parseModelJson(regenerateContent)))
       } catch (error) {
-        return createAIProviderErrorResponse(error, 'decompose-task regeneration')
+        console.warn('decompose-task regeneration fallback to initialSteps', {
+          errorType: error instanceof Error ? error.name : 'unknown',
+        })
+        return NextResponse.json(initialSteps)
       }
     } catch (error) {
-      return createAIProviderErrorResponse(error, 'decompose-task review')
+      console.warn('decompose-task review fallback to initialSteps', {
+        errorType: error instanceof Error ? error.name : 'unknown',
+      })
+      return NextResponse.json(initialSteps)
     }
   } catch (error) {
     return createAIProviderErrorResponse(error, 'decompose-task')
