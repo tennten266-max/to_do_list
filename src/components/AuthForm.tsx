@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 type AuthAction = 'magic-link' | 'signup' | 'password-login'
@@ -21,13 +22,17 @@ function getAuthErrorMessage(error: AuthErrorInfo, action: AuthAction): string {
     return 'メールアドレスまたはパスワードが正しくありません。'
   }
 
+  if (error.code === 'otp_disabled') {
+    return '未登録のメールアドレスです。先にパスワードを設定して新規登録してください。'
+  }
+
   if (error.code === 'email_address_invalid' || error.code === 'validation_failed') {
     return '入力内容を確認してください。メールアドレスの形式やパスワード要件をご確認ください。'
   }
 
   const actionName = action === 'signup' ? '新規登録' : action === 'magic-link' ? 'ログインリンクの送信' : 'ログイン'
   const errorCode = error.code ?? (error.status ? `HTTP ${error.status}` : '不明')
-  return `${actionName}に失敗しました。Supabaseのメール認証・SMTP設定をご確認ください。（エラーコード: ${errorCode}）`
+  return `${actionName}に失敗しました。時間をおいて再度お試しください。（エラーコード: ${errorCode}）`
 }
 
 export default function AuthForm({
@@ -81,9 +86,9 @@ export default function AuthForm({
         return
       }
 
-      setMessage('ログインリンクの送信リクエストを受け付けました。登録済みのメールアドレスをご確認ください。メールが届かない場合は、迷惑メールとSupabaseのSMTP設定をご確認ください。')
+      setMessage('ログインリンクを送信しました。登録済みのメールアドレスをご確認ください。')
     } catch {
-      setError('ログインリンクを送信できませんでした。通信状況とSupabaseのメール設定をご確認のうえ、再度お試しください。')
+      setError('ログインリンクを送信できませんでした。通信状況をご確認のうえ、再度お試しください。')
     } finally {
       setLoadingAction(null)
     }
@@ -130,9 +135,9 @@ export default function AuthForm({
       }
 
       setPassword('')
-      setMessage('登録リクエストを受け付けました。確認メールのリンクを開くと登録が完了します。メールが届かない場合は、迷惑メールとSupabaseのSMTP設定をご確認ください。')
+      setMessage('登録リクエストを受け付けました。確認メールのリンクを開くと登録が完了します。')
     } catch {
-      setError('新規登録に失敗しました。通信状況とSupabaseのメール設定をご確認のうえ、再度お試しください。')
+      setError('新規登録に失敗しました。通信状況をご確認のうえ、再度お試しください。')
     } finally {
       setLoadingAction(null)
     }
@@ -178,16 +183,16 @@ export default function AuthForm({
     <div
       className={
         mode === 'modal'
-          ? 'relative max-h-[90svh] w-full max-w-md overflow-y-auto rounded-3xl border border-orange-100 bg-white p-5 shadow-2xl sm:p-7'
-          : 'w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-7'
+          ? 'relative max-h-[90svh] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl sm:p-6'
+          : 'w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-7'
       }
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.2em] text-orange-500 uppercase">Auth</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-zinc-400 uppercase">Account</p>
           <h1
             id={mode === 'modal' ? 'auth-modal-title' : undefined}
-            className="mt-2 text-2xl font-semibold tracking-tight text-stone-800"
+            className="mt-1 text-xl font-semibold tracking-tight text-zinc-900"
           >
             ログイン・新規登録
           </h1>
@@ -198,141 +203,141 @@ export default function AuthForm({
             disabled={isLoading}
             onClick={onClose}
             aria-label="ログイン画面を閉じる"
-            className="rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            閉じる
+            <X className="size-4" aria-hidden="true" />
           </button>
         ) : null}
       </div>
-      <p className="mt-2 text-sm leading-6 text-stone-500">
+      <p className="mt-2 text-sm leading-6 text-zinc-500">
         ログインリンクは登録済みの方向けです。初めて利用する場合は、パスワードを設定して新規登録してください。
       </p>
 
-        <form
-          ref={formRef}
-          onSubmit={(event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault()
-            void handlePasswordLogin()
-          }}
-          className="mt-5 space-y-4"
-        >
-          <div>
-            <label htmlFor="email" className="mb-1 block text-sm font-medium text-stone-700">
-              メールアドレス
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value)
-                clearStatus()
-              }}
-              required
-              disabled={isLoading}
-              className="w-full rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-stone-800 outline-none transition focus:border-orange-400 disabled:opacity-60"
-              placeholder="you@example.com"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium text-stone-700">
-              パスワード
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value)
-                clearStatus()
-              }}
-              maxLength={128}
-              disabled={isLoading}
-              className="w-full rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-stone-800 outline-none transition focus:border-orange-400 disabled:opacity-60"
-              placeholder="新規登録時は6文字以上"
-            />
-            <p className="mt-1 text-xs text-stone-500">
-              新規登録には6文字以上のパスワードが必要です。
-            </p>
-          </div>
-
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => void handleMagicLink()}
-              disabled={isLoading || !email.trim()}
-              className="w-full rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loadingAction === 'magic-link' ? '送信中...' : 'マジックリンクを送る'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!validateEmail()) return
-                if (password.length < 6) {
-                  setError('パスワードを6文字以上で入力してください。')
-                  return
-                }
-                void handlePasswordLogin()
-              }}
-              disabled={isLoading || !email.trim() || password.length < 6}
-              className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loadingAction === 'password-login' ? 'ログイン中...' : 'パスワードでログイン'}
-            </button>
-          </div>
-        </form>
-
-        <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-stone-200" />
-          <span className="text-xs text-stone-500">初めて利用する方</span>
-          <div className="h-px flex-1 bg-stone-200" />
+      <form
+        ref={formRef}
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault()
+          void handlePasswordLogin()
+        }}
+        className="mt-5 space-y-4"
+      >
+        <div>
+          <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-zinc-700">
+            メールアドレス
+          </label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value)
+              clearStatus()
+            }}
+            required
+            disabled={isLoading}
+            className="min-h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-900 focus:bg-white disabled:opacity-60"
+            placeholder="you@example.com"
+          />
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (!validateEmail()) return
-            void handleSignUp()
-          }}
-          disabled={isLoading || !email.trim() || password.length < 6}
-          className="w-full rounded-2xl bg-orange-500 px-4 py-3 font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {loadingAction === 'signup' ? '登録中...' : '新規登録する'}
-        </button>
-
-        {message ? (
-          <p role="status" aria-live="polite" className="mt-4 rounded-2xl bg-emerald-50 px-3 py-2 text-sm font-medium leading-6 text-emerald-700">
-            {message}
+        <div>
+          <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-zinc-700">
+            パスワード
+          </label>
+          <input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value)
+              clearStatus()
+            }}
+            maxLength={128}
+            disabled={isLoading}
+            className="min-h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-900 focus:bg-white disabled:opacity-60"
+            placeholder="6文字以上"
+          />
+          <p className="mt-1 text-xs text-zinc-500">
+            新規登録には6文字以上のパスワードが必要です。
           </p>
-        ) : null}
+        </div>
 
-        {error ? (
-          <p className="mt-4 rounded-2xl bg-red-50 px-3 py-2 text-sm font-medium leading-6 text-red-600" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        {mode === 'modal' && onClose ? (
+        <div className="space-y-2 pt-1">
           <button
             type="button"
-            disabled={isLoading}
-            onClick={onClose}
-            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              if (!validateEmail()) return
+              if (password.length < 6) {
+                setError('パスワードを6文字以上で入力してください。')
+                return
+              }
+              void handlePasswordLogin()
+            }}
+            disabled={isLoading || !email.trim() || password.length < 6}
+            className="min-h-11 w-full rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            閉じる
+            {loadingAction === 'password-login' ? 'ログイン中...' : 'パスワードでログイン'}
           </button>
-        ) : (
-          <Link
-            href="/"
-            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50"
+          <button
+            type="button"
+            onClick={() => void handleMagicLink()}
+            disabled={isLoading || !email.trim()}
+            className="min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            ToDo画面に戻る
-          </Link>
-        )}
+            {loadingAction === 'magic-link' ? '送信中...' : 'マジックリンクを送る'}
+          </button>
+        </div>
+      </form>
+
+      <div className="my-5 flex items-center gap-3">
+        <div className="h-px flex-1 bg-zinc-200" />
+        <span className="text-xs text-zinc-400">初めて利用する方</span>
+        <div className="h-px flex-1 bg-zinc-200" />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          if (!validateEmail()) return
+          void handleSignUp()
+        }}
+        disabled={isLoading || !email.trim() || password.length < 6}
+        className="min-h-11 w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {loadingAction === 'signup' ? '登録中...' : '新規登録する'}
+      </button>
+
+      {message ? (
+        <p role="status" aria-live="polite" className="mt-4 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium leading-6 text-emerald-800">
+          {message}
+        </p>
+      ) : null}
+
+      {error ? (
+        <p className="mt-4 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-medium leading-6 text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {mode === 'modal' && onClose ? (
+        <button
+          type="button"
+          disabled={isLoading}
+          onClick={onClose}
+          className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          閉じる
+        </button>
+      ) : (
+        <Link
+          href="/"
+          className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50"
+        >
+          ToDo画面に戻る
+        </Link>
+      )}
     </div>
   )
 
@@ -341,7 +346,7 @@ export default function AuthForm({
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-stone-50 px-4 py-8">
+    <main className="flex min-h-screen items-center justify-center bg-[#FAFAFA] px-4 py-8">
       {cardContent}
     </main>
   )

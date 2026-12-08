@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { CheckCircle2, Clock, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { DecomposedStep, Subtask } from '@/lib/decompose'
 import type { TaskAnalysis } from '@/lib/analyze'
@@ -108,7 +109,7 @@ function SituationModal({
       <button
         type="button"
         disabled={loading}
-        className="absolute inset-0 bg-orange-950/30 backdrop-blur-sm disabled:cursor-wait"
+        className="absolute inset-0 bg-zinc-950/35 backdrop-blur-[2px] disabled:cursor-wait"
         aria-label="閉じる"
         onClick={onCancel}
       />
@@ -116,23 +117,36 @@ function SituationModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="situation-title"
-        className="relative max-h-[90svh] w-full max-w-md overflow-y-auto rounded-3xl border border-orange-100 bg-white p-5 shadow-2xl sm:p-6"
+        className="relative max-h-[90svh] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl sm:p-6"
       >
-        <p className="text-xs font-semibold tracking-wide text-orange-500 uppercase">状況確認</p>
-        <h2 id="situation-title" className="mt-1 text-xl font-semibold tracking-tight text-stone-800">
-          {analysis.question}
-        </h2>
-        <p className="mt-2 text-sm text-stone-500">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.14em] text-indigo-600 uppercase">状況確認</p>
+            <h2 id="situation-title" className="mt-1 text-lg font-semibold tracking-tight text-zinc-900">
+              {analysis.question}
+            </h2>
+          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onCancel}
+            aria-label="閉じる"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        <p className="mt-1.5 text-sm text-zinc-500">
           「{task}」について、いちばん近い状況を選んでください。
         </p>
         {loading ? (
-          <div className="mt-4 flex items-center gap-2 rounded-2xl bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-700" role="status" aria-live="polite">
-            <span className="size-4 animate-spin rounded-full border-2 border-orange-200 border-t-orange-500" aria-hidden="true" />
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-sm font-medium text-indigo-700" role="status" aria-live="polite">
+            <span className="size-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" aria-hidden="true" />
             {loadingStep || '回答を反映しています…'}
           </div>
         ) : null}
         {error ? (
-          <div role="alert" className="mt-4 space-y-2 rounded-2xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
+          <div role="alert" className="mt-4 space-y-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">
             <p>{error}</p>
             {showLoginAction ? (
               onOpenLogin ? (
@@ -142,14 +156,14 @@ function SituationModal({
                     onCancel()
                     onOpenLogin()
                   }}
-                  className="inline-flex rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600"
+                  className="inline-flex rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-zinc-800"
                 >
                   ログイン画面を開く
                 </button>
               ) : (
                 <Link
                   href="/auth"
-                  className="inline-flex rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600"
+                  className="inline-flex rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-zinc-800"
                 >
                   ログイン画面へ進む
                 </Link>
@@ -170,15 +184,15 @@ function SituationModal({
                 }
                 onSelect(option)
               }}
-              className="rounded-2xl border border-orange-100 bg-orange-50 px-4 py-3 text-left transition hover:border-orange-400 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-h-11 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 text-left text-sm font-medium text-zinc-800 transition hover:border-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <span className="block font-semibold text-stone-800">{option}</span>
+              {option}
             </button>
           ))}
         </div>
         {otherMode ? (
           <div className="mt-4 space-y-2">
-            <label htmlFor="other-answer" className="block text-sm font-semibold text-stone-700">
+            <label htmlFor="other-answer" className="block text-sm font-medium text-zinc-700">
               回答を入力してください
             </label>
             <textarea
@@ -189,14 +203,14 @@ function SituationModal({
               maxLength={500}
               autoFocus
               disabled={loading}
-              className="w-full resize-none rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-3 text-sm text-stone-800 outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+              className="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
               placeholder="具体的な状況を入力"
             />
             <button
               type="button"
               disabled={!otherInput.trim() || loading}
               onClick={() => onSelect(otherInput.trim())}
-              className="w-full rounded-2xl bg-orange-500 px-4 py-3 font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 w-full rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               この回答で進む
             </button>
@@ -205,7 +219,7 @@ function SituationModal({
         <button
           type="button"
           onClick={onCancel}
-          className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50"
+          className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50"
         >
           分解をキャンセル
         </button>
@@ -285,84 +299,87 @@ function ParentTaskCard({
   const progress = total === 0 ? 0 : Math.round((doneCount / total) * 100)
 
   return (
-    <article className="rounded-3xl border border-orange-100 bg-white p-5 shadow-sm sm:p-6">
-      <header className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-orange-400 uppercase">親タスク</p>
-          <h2 className="mt-1 text-lg font-semibold tracking-tight text-stone-800">{task.summary ?? task.title}</h2>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <p
-            className={`rounded-full px-3 py-1 text-sm font-semibold ${
-              allDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
-            }`}
-          >
-            完了 {doneCount}/{total}
-          </p>
-          <button
-            type="button"
-            onClick={() => onDelete(task.id)}
-            disabled={isSaving}
-            className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-600 transition hover:border-red-200 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            削除
-          </button>
-        </div>
-      </header>
-
-      <div className="mb-4 h-2 overflow-hidden rounded-full bg-orange-100">
-        <div
-          className={`h-full rounded-full transition-all ${allDone ? 'bg-emerald-500' : 'bg-orange-400'}`}
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-
-      {allDone ? (
-        <p className="mb-4 rounded-2xl bg-emerald-50 px-3 py-2 text-center text-sm font-semibold text-emerald-700">
-          Task Completed!
-        </p>
-      ) : null}
-
-      <ul className="flex flex-col gap-2">
-        {task.subtasks.map((item) => (
-          <li key={item.id}>
-            <div
-              className={`flex items-start gap-3 rounded-2xl border px-3 py-3 ${
-                item.done
-                  ? 'border-emerald-100 bg-emerald-50'
-                  : 'border-orange-100 bg-orange-50/60 hover:border-orange-300'
+    <article className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white">
+      <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold leading-snug tracking-tight text-zinc-900">
+            {task.summary ?? task.title}
+          </h2>
+          <div className="mt-2 flex items-center gap-2.5">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${allDone ? 'bg-emerald-600' : 'bg-indigo-600'}`}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <span
+              className={`shrink-0 text-xs font-medium tabular-nums ${
+                allDone ? 'text-emerald-700' : 'text-zinc-500'
               }`}
             >
-              <label htmlFor={`subtask-${task.id}-${item.id}`} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+              {doneCount}/{total}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onDelete(task.id)}
+          disabled={isSaving}
+          aria-label={`「${task.summary ?? task.title}」を削除`}
+          className="ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
+      </header>
+
+      {allDone ? (
+        <div className="mx-4 mb-3 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 sm:mx-5">
+          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+          すべてのステップが完了しました
+        </div>
+      ) : null}
+
+      <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+        {task.subtasks.map((item) => (
+          <li key={item.id} className={item.done ? 'bg-zinc-50/60' : 'bg-white'}>
+            <div className="flex items-start gap-3 px-4 py-3 sm:px-5">
+              <label
+                htmlFor={`subtask-${task.id}-${item.id}`}
+                className="flex min-w-0 flex-1 cursor-pointer items-start gap-3"
+              >
                 <input
                   id={`subtask-${task.id}-${item.id}`}
                   type="checkbox"
                   checked={item.done}
                   disabled={isSaving}
                   onChange={() => onToggle(task.id, item.id)}
-                  className="mt-0.5 size-5 shrink-0 accent-emerald-600"
+                  className="mt-0.5 size-4.5 shrink-0 rounded border-zinc-300 accent-zinc-900"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="mb-1 inline-flex rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
-                    {item.minutes}分
-                  </span>
                   <span
-                    className={`mt-1 block text-sm leading-6 ${
-                      item.done ? 'text-emerald-700/70 line-through' : 'text-stone-800'
+                    className={`block text-sm leading-6 ${
+                      item.done ? 'text-zinc-400 line-through' : 'text-zinc-800'
                     }`}
                   >
                     {item.action}
                   </span>
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
+                    <Clock className="size-3 text-zinc-400" aria-hidden="true" />
+                    {item.minutes}分
+                  </span>
                 </span>
               </label>
-              <button
-                type="button"
-                onClick={() => onRedecompose(task.id, item.id)}
-                disabled={isSaving || item.done || redecomposingSubtaskId === item.id}
-                className="mt-1 shrink-0 rounded-xl border border-orange-200 bg-white px-2 py-1 text-[11px] font-semibold text-orange-700 transition hover:border-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {redecomposingSubtaskId === item.id ? '分解中' : item.done ? '完了済み' : 'さらに分解'}
-              </button>
+              {!item.done ? (
+                <button
+                  type="button"
+                  onClick={() => onRedecompose(task.id, item.id)}
+                  disabled={isSaving || redecomposingSubtaskId === item.id}
+                  className="mt-0.5 shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {redecomposingSubtaskId === item.id ? '分解中…' : 'さらに分解'}
+                </button>
+              ) : null}
             </div>
           </li>
         ))}
@@ -373,18 +390,15 @@ function ParentTaskCard({
 
 function TaskCardSkeleton() {
   return (
-    <div className="animate-pulse rounded-3xl border border-orange-100 bg-white p-5 sm:p-6" aria-hidden>
-      <div className="mb-5 flex items-start justify-between">
-        <div className="space-y-2">
-          <div className="h-3 w-16 rounded bg-orange-100" />
-          <div className="h-5 w-48 rounded bg-orange-100" />
-        </div>
-        <div className="h-7 w-20 rounded-full bg-amber-100" />
+    <div className="animate-pulse rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5" aria-hidden>
+      <div className="mb-4 space-y-2.5">
+        <div className="h-4 w-48 rounded bg-zinc-200" />
+        <div className="h-1.5 w-full rounded-full bg-zinc-100" />
       </div>
-      <div className="space-y-2">
-        <div className="h-16 rounded-2xl bg-orange-50" />
-        <div className="h-16 rounded-2xl bg-orange-50" />
-        <div className="h-16 rounded-2xl bg-orange-50" />
+      <div className="space-y-3 border-t border-zinc-100 pt-3">
+        <div className="h-10 rounded-lg bg-zinc-100" />
+        <div className="h-10 rounded-lg bg-zinc-100" />
+        <div className="h-10 rounded-lg bg-zinc-100" />
       </div>
     </div>
   )
@@ -972,12 +986,12 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-16">
+    <div className="flex flex-col gap-5 pb-16">
       <form
         onSubmit={handleSubmit}
-        className="sticky top-0 z-10 rounded-3xl border border-orange-100 bg-white/90 p-4 shadow-sm backdrop-blur-md sm:p-5"
+        className="sticky top-0 z-10 -mx-4 border-b border-zinc-200/80 bg-[#FAFAFA]/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6"
       >
-        <label htmlFor="task" className="mb-2 block text-sm font-semibold text-stone-700">
+        <label htmlFor="task" className="mb-1.5 block text-xs font-medium text-zinc-500">
           やりたいこと
         </label>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -986,8 +1000,8 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
             type="text"
             value={draft}
             maxLength={200}
-            placeholder="例: 就活する"
-            className="min-h-12 w-full rounded-2xl border border-orange-200 bg-orange-50/70 px-4 text-base text-stone-800 outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+            placeholder="例: 運動する、部屋を片付ける"
+            className="min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-base text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-900 sm:text-sm"
             onChange={(event) => {
               setDraft(event.target.value)
               if (error) setError('')
@@ -997,7 +1011,7 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-orange-500 px-4 font-semibold text-white shadow-sm hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-5"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
             >
               {loading ? (
                 <>
@@ -1005,35 +1019,39 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
                   {loadingStep || '処理中…'}
                 </>
               ) : (
-                'AIで分解'
+                <>
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  AIで分解
+                </>
               )}
             </button>
             <button
               type="button"
               disabled={loading || !draft.trim()}
               onClick={() => void handleManualAdd()}
-              className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-2xl border border-stone-200 bg-white px-3.5 text-sm font-semibold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
             >
+              <Plus className="size-4" aria-hidden="true" />
               そのまま追加
             </button>
           </div>
         </div>
         {error && !modalOpen ? (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700" role="alert">
             <span>{error}</span>
             {showLoginAction ? (
               onOpenLogin ? (
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="shrink-0 rounded-xl bg-orange-500 px-3 py-1 text-xs font-semibold text-white transition hover:bg-orange-600"
+                  className="shrink-0 rounded-lg bg-zinc-900 px-3 py-1 text-xs font-medium text-white transition hover:bg-zinc-800"
                 >
                   ログイン画面を開く
                 </button>
               ) : (
                 <Link
                   href="/auth"
-                  className="shrink-0 rounded-xl bg-orange-500 px-3 py-1 text-xs font-semibold text-white transition hover:bg-orange-600"
+                  className="shrink-0 rounded-lg bg-zinc-900 px-3 py-1 text-xs font-medium text-white transition hover:bg-zinc-800"
                 >
                   ログイン画面へ進む
                 </Link>
@@ -1044,17 +1062,21 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
       </form>
 
       {tasks.length > 0 ? (
-        <div className="rounded-3xl border border-orange-100 bg-white p-4 shadow-sm sm:p-5">
-          <label htmlFor="task-search" className="mb-2 block text-sm font-semibold text-stone-700">
+        <div className="relative">
+          <label htmlFor="task-search" className="sr-only">
             タスクを検索
           </label>
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400"
+            aria-hidden="true"
+          />
           <input
             id="task-search"
             type="search"
             value={taskSearch}
             onChange={(event) => setTaskSearch(event.target.value)}
-            placeholder="元のタスク名、状況、子タスク名など"
-            className="min-h-11 w-full rounded-2xl border border-orange-200 bg-orange-50/70 px-4 text-base text-stone-800 outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+            placeholder="タスクを検索"
+            className="min-h-10 w-full rounded-xl border border-zinc-200/80 bg-zinc-100/70 pr-3.5 pl-10 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white"
           />
         </div>
       ) : null}
@@ -1062,7 +1084,7 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
       {loading && !modalOpen ? (
         <div className="space-y-2">
           {loadingStep ? (
-            <p className="px-2 text-xs font-semibold text-orange-600" role="status" aria-live="polite">
+            <p className="px-1 text-xs font-medium text-indigo-600" role="status" aria-live="polite">
               {loadingStep}
             </p>
           ) : null}
@@ -1071,28 +1093,33 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
       ) : null}
 
       {tasks.length === 0 && !loading ? (
-        <p className="rounded-3xl border border-dashed border-orange-200 bg-white/70 px-5 py-10 text-center text-sm text-stone-500">
-          「就活する」のように入力して「AIで分解」を押すと、状況を聞いて具体的な行動に分けます。AIを使わず「そのまま追加」もできます。
-        </p>
+        <div className="rounded-2xl border border-dashed border-zinc-200 bg-white/60 px-5 py-10 text-center">
+          <p className="text-sm font-medium text-zinc-700">まだタスクがありません</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
+            上の入力欄から「AIで分解」または「そのまま追加」でタスクを作成できます。
+          </p>
+        </div>
       ) : null}
 
       {tasks.length > 0 && filteredTasks.length === 0 ? (
-        <p className="rounded-3xl border border-dashed border-orange-200 bg-white/70 px-5 py-10 text-center text-sm text-stone-500">
+        <p className="rounded-2xl border border-dashed border-zinc-200 bg-white/60 px-5 py-10 text-center text-sm text-zinc-500">
           「{taskSearch.trim()}」に一致するタスクはありません。
         </p>
       ) : null}
 
-      {filteredTasks.map((task) => (
-        <ParentTaskCard
-          key={task.id}
-          task={task}
-          onToggle={toggleSubtask}
-          onDelete={requestDeleteTask}
-          onRedecompose={redecomposeSubtask}
-          redecomposingSubtaskId={redecomposingSubtaskId}
-          isSaving={savingTaskIds.includes(task.id)}
-        />
-      ))}
+      <div className="flex flex-col gap-3.5">
+        {filteredTasks.map((task) => (
+          <ParentTaskCard
+            key={task.id}
+            task={task}
+            onToggle={toggleSubtask}
+            onDelete={requestDeleteTask}
+            onRedecompose={redecomposeSubtask}
+            redecomposingSubtaskId={redecomposingSubtaskId}
+            isSaving={savingTaskIds.includes(task.id)}
+          />
+        ))}
+      </div>
 
       {modalOpen && analysis ? (
         <SituationModal
@@ -1115,7 +1142,7 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
             type="button"
             aria-label="削除確認を閉じる"
             disabled={savingTaskIds.includes(deleteTargetTask.id)}
-            className="absolute inset-0 bg-stone-950/40 backdrop-blur-sm"
+            className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[2px]"
             onClick={() => setDeleteTargetTask(null)}
           />
           <section
@@ -1123,12 +1150,12 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
             aria-modal="true"
             aria-labelledby="delete-task-title"
             aria-describedby="delete-task-description"
-            className="relative w-full max-w-sm rounded-3xl border border-orange-100 bg-white p-5 shadow-2xl sm:p-6"
+            className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl sm:p-6"
           >
-            <h2 id="delete-task-title" className="text-xl font-semibold tracking-tight text-stone-800">
+            <h2 id="delete-task-title" className="text-lg font-semibold tracking-tight text-zinc-900">
               タスクを削除しますか？
             </h2>
-            <p id="delete-task-description" className="mt-2 text-sm leading-6 text-stone-600">
+            <p id="delete-task-description" className="mt-2 text-sm leading-6 text-zinc-600">
               「{deleteTargetTask.summary ?? deleteTargetTask.title}」を削除します。この操作は取り消せません。
             </p>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -1137,7 +1164,7 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
                 autoFocus
                 disabled={savingTaskIds.includes(deleteTargetTask.id)}
                 onClick={() => setDeleteTargetTask(null)}
-                className="min-h-11 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 キャンセル
               </button>
@@ -1145,7 +1172,7 @@ export default function TaskDecomposer({ onOpenLogin }: { onOpenLogin?: () => vo
                 type="button"
                 disabled={savingTaskIds.includes(deleteTargetTask.id)}
                 onClick={() => void confirmDeleteTask()}
-                className="min-h-11 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {savingTaskIds.includes(deleteTargetTask.id) ? '削除中...' : '削除する'}
               </button>

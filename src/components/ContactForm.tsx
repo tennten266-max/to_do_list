@@ -62,10 +62,10 @@ export default function ContactForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-5 rounded-3xl border border-orange-100 bg-white p-5 shadow-sm sm:p-6"
+      className="space-y-5 rounded-2xl border border-zinc-200/80 bg-white p-5 sm:p-6"
     >
       <div>
-        <label htmlFor="contact" className="mb-1.5 block text-sm font-semibold text-stone-700">
+        <label htmlFor="contact" className="mb-1.5 block text-sm font-medium text-zinc-700">
           返信が必要な場合の連絡先（任意）
         </label>
         <input
@@ -80,14 +80,14 @@ export default function ContactForm() {
             setSubmission({ status: 'idle' })
           }}
           disabled={isSending}
-          placeholder="メールアドレスなど（任意）"
-          className="w-full rounded-2xl border border-stone-200 bg-stone-50 px-3 py-3 text-sm text-stone-800 outline-none transition focus-visible:border-orange-400 focus-visible:ring-2 focus-visible:ring-orange-200 disabled:opacity-60"
+          placeholder="メールアドレス（任意）"
+          className="min-h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-900 focus:bg-white disabled:opacity-60"
         />
-        <p className="mt-1.5 text-xs text-stone-500">メールアドレスをご入力いただくと、返信時に利用します。</p>
+        <p className="mt-1.5 text-xs text-zinc-500">メールアドレスをご入力いただくと、返信時に利用します。</p>
       </div>
 
       <div>
-        <label htmlFor="message" className="mb-1.5 block text-sm font-semibold text-stone-700">
+        <label htmlFor="message" className="mb-1.5 block text-sm font-medium text-zinc-700">
           お問い合わせ内容 <span className="text-red-600">（必須）</span>
         </label>
         <textarea
@@ -102,10 +102,10 @@ export default function ContactForm() {
             setSubmission({ status: 'idle' })
           }}
           disabled={isSending}
-          placeholder="ご意見・ご感想・お問い合わせ内容をご記入ください"
-          className="w-full resize-y rounded-2xl border border-stone-200 bg-stone-50 px-3 py-3 text-sm leading-6 text-stone-800 outline-none transition focus-visible:border-orange-400 focus-visible:ring-2 focus-visible:ring-orange-200 disabled:opacity-60"
+          placeholder="ご意見・ご感想・不具合の報告などをご記入ください"
+          className="w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-3 text-sm leading-6 text-zinc-900 outline-none transition focus:border-zinc-900 focus:bg-white disabled:opacity-60"
         />
-        <p className="mt-1.5 text-right text-xs text-stone-500" aria-live="polite">
+        <p className="mt-1.5 text-right text-xs text-zinc-400" aria-live="polite">
           {message.length.toLocaleString('ja-JP')} / {MAX_MESSAGE_LENGTH.toLocaleString('ja-JP')}文字
         </p>
       </div>
@@ -124,12 +124,12 @@ export default function ContactForm() {
       </div>
 
       {submission.status === 'success' ? (
-        <p role="status" aria-live="polite" className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        <p role="status" aria-live="polite" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
           お問い合わせを送信しました
         </p>
       ) : null}
       {submission.status === 'error' ? (
-        <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
           {submission.message}
         </p>
       ) : null}
@@ -137,7 +137,7 @@ export default function ContactForm() {
       <button
         type="submit"
         disabled={isSending || !message.trim()}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-orange-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-zinc-900 px-4 py-3 text-sm font-medium text-white transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isSending ? '送信中...' : '送信する'}
       </button>
